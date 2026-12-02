@@ -9,6 +9,28 @@ const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
+const ZONA = "America/Mexico_City";
+
+function hoyQueretaro(): string {
+  // en-CA formatea como AAAA-MM-DD
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: ZONA,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function sumarDias(fecha: string, dias: number): string {
+  const [a, m, d] = fecha.split("-").map(Number);
+  const f = new Date(Date.UTC(a, m - 1, d + dias));
+  return f.toISOString().slice(0, 10);
+}
+
+const HOY = process.env.SEED_FECHA ?? hoyQueretaro();
+const MANANA = sumarDias(HOY, 1);
+const HORA_EVALUACION = "19:00";
+
 async function main() {
   console.log("Sembrando roles...");
 
@@ -274,7 +296,26 @@ async function main() {
     console.log(`Usuario ${u.email} creado con rol ${u.rol}.`);
   }
 
-  console.log("Creando reservas de ejemplo...");
+  const meses = [
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+  ];
+  const fechaCorta = (f: string) => {
+    const [, m, d] = f.split("-").map(Number);
+    return `${d} ${meses[m - 1]}`;
+  };
+  const haceMinutos = (min: number) => new Date(Date.now() - min * 60_000);
+  console.log(`Creando reservas de ejemplo (dia base ${HOY})...`);
   const catalogoServicios = {
     grabacion: { nombre: "Grabación de audio", precioUnitario: 350 },
     mastering: { nombre: "Mastering", precioUnitario: 450 },
@@ -295,21 +336,54 @@ async function main() {
     };
   }
 
+  const FECHA_CARLOS = sumarDias(HOY, 3);
+
   const reservasIniciales = [
+    {
+      usuarioEmail: "mari_lopez07@gmail.com",
+      salaId: "C",
+      fecha: sumarDias(HOY, -14),
+      hora: "12:00",
+      duracionHoras: 2,
+      servicios: [construirServicio("mastering", 2)],
+      estado: "completada" as const,
+      notas: "Masterización de 2 pistas del EP.",
+    },
     {
       usuarioEmail: "lau_gomez88@gmail.com",
       salaId: "A",
-      fecha: "2026-08-20",
+      fecha: sumarDias(HOY, -7),
       hora: "10:00",
       duracionHoras: 3,
       servicios: [construirServicio("grabacion", 3)],
-      estado: "confirmada" as const,
+      estado: "completada" as const,
       notas: "Ensayo con banda completa, requiere grabación de la sesión.",
     },
     {
+      usuarioEmail: "diego_torres95@gmail.com",
+      salaId: "A",
+      fecha: sumarDias(HOY, -2),
+      hora: "18:00",
+      duracionHoras: 4,
+      servicios: [construirServicio("entrega_masters", 5)],
+      estado: "cancelada" as const,
+      notas: "Cancelada por el cliente, reprogramará más adelante.",
+    },
+    {
+      usuarioEmail: "diego_torres95@gmail.com",
+      salaId: "B",
+      fecha: HOY,
+      hora: "13:00",
+      duracionHoras: 2,
+      servicios: [],
+      estado: "completada" as const,
+      notas: "Ensayo de mediodía.",
+    },
+    // Futuras
+    {
       usuarioEmail: "carlos_ram22@gmail.com",
       salaId: "B",
-      fecha: "2026-08-22",
+      fecha: FECHA_CARLOS,
       hora: "16:00",
       duracionHoras: 2,
       servicios: [],
@@ -318,23 +392,13 @@ async function main() {
     },
     {
       usuarioEmail: "mari_lopez07@gmail.com",
-      salaId: "C",
-      fecha: "2026-07-30",
-      hora: "12:00",
-      duracionHoras: 2,
-      servicios: [construirServicio("mastering", 2)],
-      estado: "completada" as const,
-      notas: "Masterización de 2 pistas del EP.",
-    },
-    {
-      usuarioEmail: "diego_torres95@gmail.com",
       salaId: "A",
-      fecha: "2026-08-25",
-      hora: "18:00",
-      duracionHoras: 4,
-      servicios: [construirServicio("entrega_masters", 5)],
-      estado: "cancelada" as const,
-      notas: "Cancelada por el cliente, reprogramará más adelante.",
+      fecha: sumarDias(HOY, 5),
+      hora: "12:00",
+      duracionHoras: 3,
+      servicios: [construirServicio("grabacion", 3)],
+      estado: "confirmada" as const,
+      notas: "Grabación de voces para el EP.",
     },
   ];
 
@@ -375,67 +439,100 @@ async function main() {
       },
     });
     console.log(
-      `Reserva creada: ${r.usuarioEmail} -> Sala ${r.salaId} (${r.estado}).`,
+      `Reserva creada: ${r.usuarioEmail} -> Sala ${r.salaId} ${r.fecha} ${r.hora} (${r.estado}).`,
     );
   }
+  console.log(
+    `Creando reservas de prueba alrededor de la evaluacion (${HOY} ${HORA_EVALUACION})...`,
+  );
 
-  console.log("Creando reservas de prueba de hoy (23/10/2026)...");
-  const HOY = "2026-10-23";
-  const MANANA = "2026-10-24";
-
-  const reservasHoy = [
+  type Momento = "antes" | "durante" | "despues";
+  const reservasHoy: {
+    clave: string;
+    momento: Momento;
+    salaId: string;
+    fecha: string;
+    hora: string;
+    duracionHoras: number;
+    estado: "pendiente" | "confirmada" | "completada" | "cancelada";
+  }[] = [
     {
-      salaId: "A",
+      clave: "c16",
+      momento: "antes",
+      salaId: "C",
       fecha: HOY,
-      hora: "19:00",
+      hora: "16:00",
       duracionHoras: 1,
-      estado: "confirmada" as const,
+      estado: "completada",
     },
     {
+      clave: "a17",
+      momento: "antes",
+      salaId: "A",
+      fecha: HOY,
+      hora: "17:00",
+      duracionHoras: 1,
+      estado: "cancelada",
+    },
+    {
+      clave: "b17",
+      momento: "antes",
+      salaId: "B",
+      fecha: HOY,
+      hora: "17:00",
+      duracionHoras: 2,
+      estado: "confirmada",
+    },
+    {
+      clave: "c18",
+      momento: "durante",
+      salaId: "C",
+      fecha: HOY,
+      hora: "18:00",
+      duracionHoras: 2,
+      estado: "confirmada",
+    },
+    {
+      clave: "a19",
+      momento: "durante",
+      salaId: "A",
+      fecha: HOY,
+      hora: HORA_EVALUACION,
+      duracionHoras: 2,
+      estado: "confirmada",
+    },
+    {
+      clave: "b20",
+      momento: "despues",
       salaId: "B",
       fecha: HOY,
       hora: "20:00",
       duracionHoras: 2,
-      estado: "confirmada" as const,
+      estado: "confirmada",
     },
     {
+      clave: "c21",
+      momento: "despues",
       salaId: "C",
       fecha: HOY,
-      hora: "20:00",
+      hora: "21:00",
       duracionHoras: 1,
-      estado: "cancelada" as const,
+      estado: "pendiente",
     },
     {
-      salaId: "C",
+      clave: "a19m",
+      momento: "despues",
+      salaId: "A",
       fecha: MANANA,
       hora: "19:00",
       duracionHoras: 2,
-      estado: "pendiente" as const,
+      estado: "pendiente",
     },
   ];
 
   const laura = usuariosCreados["lau_gomez88@gmail.com"];
-  const meses = [
-    "ene",
-    "feb",
-    "mar",
-    "abr",
-    "may",
-    "jun",
-    "jul",
-    "ago",
-    "sep",
-    "oct",
-    "nov",
-    "dic",
-  ];
-  const fechaCorta = (f: string) => {
-    const [, m, d] = f.split("-").map(Number);
-    return `${d} ${meses[m - 1]}`;
-  };
-  const haceMinutos = (min: number) => new Date(Date.now() - min * 60_000);
 
-  const reservasHoyCreadas: {
+  type ReservaHoy = {
     id: string;
     salaId: string;
     salaNombre: string;
@@ -443,14 +540,14 @@ async function main() {
     hora: string;
     duracionHoras: number;
     estado: string;
-  }[] = [];
+  };
+  const creadas: Record<string, ReservaHoy> = {};
 
   for (const r of reservasHoy) {
     const sala = salasIniciales.find((s) => s.id === r.salaId)!;
 
     let reserva = await prisma.reserva.findFirst({
       where: {
-        usuarioId: laura.id,
         salaId: r.salaId,
         fecha: r.fecha,
         hora: r.hora,
@@ -459,7 +556,7 @@ async function main() {
 
     if (reserva) {
       console.log(
-        `Reserva de prueba Sala ${r.salaId} (${r.fecha} ${r.hora}) ya existe, se omite.`,
+        `Sala ${r.salaId} (${r.fecha} ${r.hora}) ya tiene reserva, se omite.`,
       );
     } else {
       const precioSala = sala.precio * r.duracionHoras;
@@ -475,21 +572,29 @@ async function main() {
           precioServicios: 0,
           precioTotal: precioSala,
           estado: r.estado,
-          notas: "Reserva de prueba para el reloj.",
+          notas: `Reserva de prueba (${r.momento} de la evaluación).`,
         },
       });
       console.log(
-        `Reserva de prueba: ${sala.nombre} ${r.fecha} ${r.hora} (${r.estado}).`,
+        `[${r.momento.padEnd(7)}] ${sala.nombre} ${r.fecha} ${r.hora} (${r.duracionHoras} h, ${r.estado}).`,
       );
     }
 
-    reservasHoyCreadas.push({ ...r, id: reserva.id, salaNombre: sala.nombre });
+    creadas[r.clave] = {
+      id: reserva.id,
+      salaId: r.salaId,
+      salaNombre: sala.nombre,
+      fecha: r.fecha,
+      hora: r.hora,
+      duracionHoras: r.duracionHoras,
+      estado: r.estado,
+    };
   }
 
   console.log("Creando avisos de prueba para el reloj...");
-  const resumen = (r: (typeof reservasHoyCreadas)[number]) =>
+  const resumen = (r: ReservaHoy) =>
     `${r.salaNombre} · ${fechaCorta(r.fecha)} · ${r.hora} (${r.duracionHoras} h)`;
-  const datosReserva = (r: (typeof reservasHoyCreadas)[number]) => ({
+  const datosReserva = (r: ReservaHoy) => ({
     reservaId: r.id,
     salaId: r.salaId,
     salaNombre: r.salaNombre,
@@ -498,28 +603,41 @@ async function main() {
     duracionHoras: r.duracionHoras,
   });
 
-  const [rA, rB, rC] = reservasHoyCreadas;
   const avisosIniciales = [
     {
       tipo: "reserva_confirmada" as const,
       titulo: "Reserva confirmada",
-      cuerpo: resumen(rA),
-      datos: datosReserva(rA),
-      hace: 35,
+      cuerpo: resumen(creadas.b17),
+      datos: datosReserva(creadas.b17),
+      hace: 50,
     },
     {
       tipo: "reserva_confirmada" as const,
       titulo: "Reserva confirmada",
-      cuerpo: resumen(rB),
-      datos: datosReserva(rB),
-      hace: 25,
+      cuerpo: resumen(creadas.c18),
+      datos: datosReserva(creadas.c18),
+      hace: 40,
     },
     {
       tipo: "reserva_cancelada" as const,
       titulo: "Reserva cancelada",
-      cuerpo: `${resumen(rC)}. Contáctanos si tienes dudas.`,
-      datos: { ...datosReserva(rC), canceladaPor: "staff" },
-      hace: 15,
+      cuerpo: `${resumen(creadas.a17)}. Contáctanos si tienes dudas.`,
+      datos: { ...datosReserva(creadas.a17), canceladaPor: "staff" },
+      hace: 30,
+    },
+    {
+      tipo: "reserva_confirmada" as const,
+      titulo: "Reserva confirmada",
+      cuerpo: resumen(creadas.a19),
+      datos: datosReserva(creadas.a19),
+      hace: 20,
+    },
+    {
+      tipo: "reserva_confirmada" as const,
+      titulo: "Reserva confirmada",
+      cuerpo: resumen(creadas.b20),
+      datos: datosReserva(creadas.b20),
+      hace: 10,
     },
     {
       tipo: "cambio_sala_favorita" as const,
@@ -622,8 +740,7 @@ async function main() {
       nombre: "Carlos Ramírez",
       email: "carlos_ram22@gmail.com",
       asunto: "Cambio de horario de mi reserva",
-      mensaje:
-        "Necesito mover mi reserva del 22 de agosto dos horas más tarde, ¿es posible?",
+      mensaje: `Necesito mover mi reserva del ${fechaCorta(FECHA_CARLOS)} dos horas más tarde, ¿es posible?`,
       origen: "soporte" as const,
       usuarioEmail: "carlos_ram22@gmail.com",
       estado: "respondido" as const,
