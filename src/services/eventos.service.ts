@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma";
+import { fechaLocal } from "../utils/fechas.utils";
 
 export type EventoTipo =
   | "default"
@@ -173,8 +174,9 @@ export function obtenerEventoActivo(
     return obtenerEventoPorTipo(eventoFijadoGlobal);
   }
 
-  const mes = fecha.getMonth() + 1;
-  const dia = fecha.getDate();
+  // Mes y día en la hora de Querétaro, no en la del servidor (Render corre en UTC y
+  // sin esto la temporada cambiaba 6 horas antes).
+  const [, mes, dia] = fechaLocal(fecha).split("-").map(Number);
 
   for (const key of Object.keys(EVENTOS) as EventoTipo[]) {
     if (key === "default") continue;

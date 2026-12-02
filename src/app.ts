@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
+import compression from "compression";
 import { env } from "./config/env";
 import apiRouter from "./routes";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
@@ -24,6 +25,10 @@ app.use(
     credentials: true,
   }),
 );
+
+// Comprime las respuestas JSON/HTML (gzip): listas de salas, reservas y avisos pesan
+// hasta ~70 % menos, lo que se nota en el reloj y en redes móviles.
+app.use(compression({ threshold: 1024 }));
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));

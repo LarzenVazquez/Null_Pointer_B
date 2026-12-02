@@ -8,6 +8,7 @@ import {
   hashRefreshToken,
 } from "../utils/refreshToken.utils";
 import type { LoginInput, RegistroInput } from "../validators/auth.validators";
+import { indexUsuario } from "./search.service";
 
 const ROL_POR_DEFECTO = "Usuario";
 
@@ -99,6 +100,17 @@ export async function registrarUsuario(datos: RegistroInput) {
       passwordHash,
       roles: { create: { rolId: rolUsuario.id } },
     },
+  });
+
+  // Se agrega al índice de búsqueda del panel de admin (Bonsai/Elasticsearch).
+  // indexUsuario no lanza errores: si el buscador no responde, el registro sigue siendo válido.
+  await indexUsuario({
+    id: nuevoUsuario.id,
+    nombre: nuevoUsuario.nombre,
+    email: nuevoUsuario.email,
+    telefono: nuevoUsuario.telefono ?? undefined,
+    activo: nuevoUsuario.activo,
+    roles: [ROL_POR_DEFECTO],
   });
 
   return datosPublicosUsuario(nuevoUsuario);

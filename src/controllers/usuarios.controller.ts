@@ -21,18 +21,29 @@ export const crear = asyncHandler(async (req: Request, res: Response) => {
 
 export const actualizar = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params as unknown as { id: number };
+  if (req.body?.activo === false && req.usuario?.id === id) {
+    throw ApiError.badRequest("No puedes darte de baja a ti mismo.");
+  }
   const usuario = await usuariosService.actualizarUsuario(id, req.body);
   res.status(200).json({ ok: true, usuario });
 });
 
 export const eliminar = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params as unknown as { id: number };
+  // Un Administrador no puede borrar su propia cuenta (se quedaría el sistema sin quien lo administre).
+  if (req.usuario?.id === id) {
+    throw ApiError.badRequest("No puedes eliminar tu propia cuenta.");
+  }
   await usuariosService.eliminarUsuario(id);
   res.status(200).json({ ok: true, mensaje: "Usuario eliminado" });
 });
 
 export const cambiarRol = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params as unknown as { id: number };
+  // Tampoco puede quitarse a sí mismo el rol de Administrador.
+  if (req.usuario?.id === id && req.body.rol !== "Administrador") {
+    throw ApiError.badRequest("No puedes quitarte el rol de Administrador a ti mismo.");
+  }
   const usuario = await usuariosService.cambiarRolUsuario(id, req.body.rol);
   res.status(200).json({ ok: true, usuario });
 });

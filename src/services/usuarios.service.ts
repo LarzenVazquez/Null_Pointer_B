@@ -83,6 +83,11 @@ export async function actualizarUsuario(
     data: cambios,
     include: includeRoles,
   });
+  // Igual que en cambiarEstadoUsuario: si se da de baja desde la edición general,
+  // también se cierran sus sesiones para que no pueda renovar el token.
+  if (cambios.activo === false) {
+    await prisma.sesion.updateMany({ where: { usuarioId: id, valida: true }, data: { valida: false } });
+  }
   const usuarioSerializado = serializar(usuario);
   await indexUsuario(usuarioSerializado);
   return usuarioSerializado;

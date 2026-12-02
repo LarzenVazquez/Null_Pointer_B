@@ -3,6 +3,7 @@ import * as wearableController from "../controllers/wearable.controller";
 import { requireAuth } from "../middlewares/auth.middleware";
 import { requireRole } from "../middlewares/rbac.middleware";
 import { requireWearable } from "../middlewares/wearableAuth.middleware";
+import { limitePorIp } from "../middlewares/rateLimit.middleware";
 import { validate } from "../middlewares/validate.middleware";
 import {
   confirmarVinculacionSchema,
@@ -42,6 +43,7 @@ const router = Router();
 // ── Vinculación ──
 router.post(
   "/vinculacion/solicitar",
+  limitePorIp({ nombre: "vinculación", max: 30, ventanaMinutos: 15 }),
   validate(solicitarVinculacionSchema),
   wearableController.solicitarVinculacion,
 );

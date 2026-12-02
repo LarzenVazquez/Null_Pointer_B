@@ -3,6 +3,7 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 import * as eventosService from "../services/eventos.service";
 import { EventoTipo } from "../services/eventos.service";
+import { inicioDeReserva } from "../utils/fechas.utils";
 
 export const listar = asyncHandler(async (_req: Request, res: Response) => {
   const eventos = eventosService.listarEventos();
@@ -15,7 +16,10 @@ export const activo = asyncHandler(async (req: Request, res: Response) => {
   let fechaConsulta = new Date();
 
   if (typeof fecha === "string" && fecha.trim() !== "") {
-    const parsed = new Date(fecha);
+    // "2026-12-25" se interpreta como mediodía en Querétaro (no medianoche UTC).
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(fecha.trim())
+      ? inicioDeReserva(fecha.trim(), "12:00")
+      : new Date(fecha);
     if (isNaN(parsed.getTime())) {
       throw ApiError.badRequest(
         "El parámetro 'fecha' debe tener formato válido, ej. 2026-12-25",
